@@ -25,6 +25,11 @@
                     <x-nav-link :href="route('api-tokens.index')" :active="request()->routeIs('api-tokens.*')">
                         {{ __('Token API') }}
                     </x-nav-link>
+                    @if (Auth::user()->canManageUsers())
+                        <x-nav-link :href="route('users.index')" :active="request()->routeIs('users.*')">
+                            {{ __('Pengguna') }}
+                        </x-nav-link>
+                    @endif
                 </div>
             </div>
 
@@ -46,6 +51,7 @@
                     <x-slot name="trigger">
                         <button class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-gray-500 dark:text-gray-300 bg-white dark:bg-gray-800 hover:text-gray-700 dark:hover:text-white focus:outline-none transition ease-in-out duration-150">
                             <div>{{ Auth::user()->name }}</div>
+                            <span class="ms-1 text-[11px] font-semibold px-2 py-0.5 rounded-full {{ Auth::user()->isSuperAdmin() ? 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200' : (Auth::user()->isAdmin() ? 'bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-200' : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300') }}">{{ Auth::user()->role->label() }}</span>
 
                             <div class="ms-1">
                                 <svg class="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
@@ -111,12 +117,17 @@
             <x-responsive-nav-link :href="route('api-tokens.index')" :active="request()->routeIs('api-tokens.*')">
                 {{ __('Token API') }}
             </x-responsive-nav-link>
+            @if (Auth::user()->canManageUsers())
+                <x-responsive-nav-link :href="route('users.index')" :active="request()->routeIs('users.*')">
+                    {{ __('Pengguna') }}
+                </x-responsive-nav-link>
+            @endif
         </div>
 
         <!-- Responsive Settings Options -->
         <div class="pt-4 pb-1 border-t border-gray-200 dark:border-gray-700">
             <div class="px-4">
-                <div class="font-medium text-base text-gray-800 dark:text-gray-100">{{ Auth::user()->name }}</div>
+                <div class="font-medium text-base text-gray-800 dark:text-gray-100">{{ Auth::user()->name }} <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300">{{ Auth::user()->role->label() }}</span></div>
                 <div class="font-medium text-sm text-gray-500 dark:text-gray-400">{{ Auth::user()->email }}</div>
             </div>
 

@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\UserRole;
 use App\Models\Note;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -38,9 +40,22 @@ class DashboardController extends Controller
             ->limit(8)
             ->get();
 
+        // Statistik sistem hanya untuk admin & super admin.
+        $adminStats = null;
+        if ($user->canManageUsers()) {
+            $adminStats = [
+                'totalUsers' => User::count(),
+                'usersByRole' => User::selectRaw('role, COUNT(*) as total')->groupBy('role')->pluck('total', 'role')->all(),
+                'inactiveUsers' => User::where('is_active', false)->count(),
+                'totalNotesAll' => Note::count(),
+                'latestUsers' => User::orderBy('created_at', 'desc')->limit(5)->get(['id', 'name', 'email', 'role', 'is_active', 'created_at']),
+                'topOwners' => User::withCount('notes')->orderBy('notes_count', 'desc')->limit(5)->get(['id', 'name', 'email']),
+            ];
+        }
+
         return view('dashboard', compact(
             'total', 'active', 'pinned', 'archived', 'starred', 'trashed',
-            'perCategory', 'upcomingReminders', 'recentNotes'
+            'perCategory', 'upcomingReminders', 'recentNotes', 'adminStats'
         ));
     }
 }

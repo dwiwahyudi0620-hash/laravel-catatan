@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Attachment;
 use App\Models\Note;
 use App\Models\Tag;
+use App\Models\User;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -13,12 +15,24 @@ use Illuminate\Validation\Rule;
 
 class NoteController extends Controller
 {
+    use AuthorizesRequests;
+
     public function index(Request $request)
     {
         $user = Auth::user();
         $status = $request->query('status', 'active');
 
-        $query = $user->notes()->with(['category', 'tags']);
+        // Admin & super admin melihat semua catatan; pengguna biasa hanya miliknya.
+        $query = $user->canViewAllNotes()
+            ? Note::query()->with(['user', 'category', 'tags'])
+            : $user->notes()->with(['category', 'tags']);
+
+        if ($request->filled('owner') && $user->canViewAllNotes()) {
+            $query->where('user_id', $request->query('owner'));
+        }
+
+        // Hitungan tab dihitung dari query dasar (tanpa filter status/pencarian).
+        $baseQuery = clone $query;
 
         if ($status === 'trashed') {
             $query->onlyTrashed();
@@ -52,17 +66,24 @@ class NoteController extends Controller
         };
 
         $notes = $query->paginate(12)->withQueryString();
-        $categories = $user->categories()->orderBy('name')->get();
-        $tags = $user->tags()->orderBy('name')->get();
+        $categories = $user->canViewAllNotes()
+            ? \App\Models\Category::orderBy('name')->get()
+            : $user->categories()->orderBy('name')->get();
+        $tags = $user->canViewAllNotes()
+            ? \App\Models\Tag::orderBy('name')->get()
+            : $user->tags()->orderBy('name')->get();
         $counts = [
-            'active' => $user->notes()->where('is_archived', false)->count(),
-            'pinned' => $user->notes()->where('is_pinned', true)->where('is_archived', false)->count(),
-            'starred' => $user->notes()->where('is_starred', true)->where('is_archived', false)->count(),
-            'archived' => $user->notes()->where('is_archived', true)->count(),
-            'trashed' => $user->notes()->onlyTrashed()->count(),
+            'active' => (clone $baseQuery)->where('is_archived', false)->count(),
+            'pinned' => (clone $baseQuery)->where('is_pinned', true)->where('is_archived', false)->count(),
+            'starred' => (clone $baseQuery)->where('is_starred', true)->where('is_archived', false)->count(),
+            'archived' => (clone $baseQuery)->where('is_archived', true)->count(),
+            'trashed' => (clone $baseQuery)->onlyTrashed()->count(),
         ];
+        $owners = $user->canViewAllNotes()
+            ? User::orderBy('name')->get(['id', 'name', 'email'])
+            : collect();
 
-        return view('notes.index', compact('notes', 'categories', 'tags', 'counts', 'status', 'sort'));
+        return view('notes.index', compact('notes', 'categories', 'tags', 'counts', 'status', 'sort', 'owners'));
     }
 
     public function create()
@@ -87,7 +108,7 @@ class NoteController extends Controller
 
     public function show(Note $note)
     {
-        $this->authorizeNote($note);
+        $this->authorizeNote($note, 'view');
         $note->load(['category', 'tags', 'attachments']);
 
         return view('notes.show', compact('note'));
@@ -95,18 +116,18 @@ class NoteController extends Controller
 
     public function edit(Note $note)
     {
-        $this->authorizeNote($note);
+        $this->authorizeNote($note, 'update');
 
         return view('notes.edit', [
             'note' => $note->load('tags'),
-            'categories' => Auth::user()->categories()->orderBy('name')->get(),
+            'categories' => $note->user->categories()->orderBy('name')->get(),
         ]);
     }
 
     public function update(Request $request, Note $note)
     {
-        $this->authorizeNote($note);
-        $data = $this->validateNote($request);
+        $this->authorizeNote($note, 'update');
+        $data = $this->validateNote($request, $note->user_id);
 
         $note->update($data);
         $note->tags()->sync(Tag::syncFromString(Auth::id(), $request->input('tags')));
@@ -116,7 +137,7 @@ class NoteController extends Controller
 
     public function destroy(Note $note)
     {
-        $this->authorizeNote($note);
+        $this->authorizeNote($note, 'delete');
         $note->delete();
 
         return redirect()->route('notes.index')->with('status', 'Catatan dipindah ke Sampah.');
@@ -124,14 +145,15 @@ class NoteController extends Controller
 
     public function trash(Request $request)
     {
-        $notes = Auth::user()->notes()->onlyTrashed()->orderBy('deleted_at', 'desc')->paginate(12);
+        $notes = $this->trashedQuery()->orderBy('deleted_at', 'desc')->paginate(12);
 
         return view('notes.trash', compact('notes'));
     }
 
     public function restore(string $id)
     {
-        $note = Auth::user()->notes()->onlyTrashed()->findOrFail($id);
+        $note = Note::onlyTrashed()->findOrFail($id);
+        $this->authorizeNote($note, 'restore');
         $note->restore();
 
         return redirect()->route('notes.trash')->with('status', 'Catatan dipulihkan.');
@@ -139,7 +161,8 @@ class NoteController extends Controller
 
     public function forceDestroy(string $id)
     {
-        $note = Auth::user()->notes()->onlyTrashed()->findOrFail($id);
+        $note = Note::onlyTrashed()->findOrFail($id);
+        $this->authorizeNote($note, 'forceDelete');
         foreach ($note->attachments as $attachment) {
             if ($attachment->path) {
                 Storage::disk('public')->delete($attachment->path);
@@ -152,7 +175,7 @@ class NoteController extends Controller
 
     public function togglePin(Note $note)
     {
-        $this->authorizeNote($note);
+        $this->authorizeNote($note, 'update');
         $note->update(['is_pinned' => ! $note->is_pinned]);
 
         return back()->with('status', $note->is_pinned ? 'Catatan disematkan.' : 'Sematan dilepas.');
@@ -160,7 +183,7 @@ class NoteController extends Controller
 
     public function toggleArchive(Note $note)
     {
-        $this->authorizeNote($note);
+        $this->authorizeNote($note, 'update');
         $note->update(['is_archived' => ! $note->is_archived]);
 
         return back()->with('status', $note->is_archived ? 'Catatan diarsipkan.' : 'Catatan dikeluarkan dari arsip.');
@@ -168,7 +191,7 @@ class NoteController extends Controller
 
     public function toggleStar(Note $note)
     {
-        $this->authorizeNote($note);
+        $this->authorizeNote($note, 'update');
         $note->update(['is_starred' => ! $note->is_starred]);
 
         return back()->with('status', $note->is_starred ? 'Catatan ditandai favorit.' : 'Favorit dilepas.');
@@ -176,7 +199,7 @@ class NoteController extends Controller
 
     public function exportMarkdown(Note $note)
     {
-        $this->authorizeNote($note);
+        $this->authorizeNote($note, 'view');
 
         $filename = Str::slug($note->title ?: 'catatan', '-') . '.md';
 
@@ -217,7 +240,7 @@ class NoteController extends Controller
 
     public function createShareLink(Note $note)
     {
-        $this->authorizeNote($note);
+        $this->authorizeNote($note, 'update');
 
         if (! $note->share_token) {
             $note->update(['share_token' => Str::random(32)]);
@@ -234,7 +257,7 @@ class NoteController extends Controller
 
     public function revokeShareLink(Note $note)
     {
-        $this->authorizeNote($note);
+        $this->authorizeNote($note, 'update');
         $note->update(['share_token' => null]);
 
         return back()->with('status', 'Tautan publik dicabut.');
@@ -242,7 +265,7 @@ class NoteController extends Controller
 
     public function uploadAttachment(Request $request, Note $note)
     {
-        $this->authorizeNote($note);
+        $this->authorizeNote($note, 'update');
 
         $request->validate([
             'files' => 'required|array|max:5',
@@ -265,7 +288,7 @@ class NoteController extends Controller
 
     public function attachUrl(Request $request, Note $note)
     {
-        $this->authorizeNote($note);
+        $this->authorizeNote($note, 'update');
 
         $request->validate([
             'url' => 'required|url|max:2048',
@@ -283,7 +306,7 @@ class NoteController extends Controller
 
     public function deleteAttachment(Note $note, Attachment $attachment)
     {
-        $this->authorizeNote($note);
+        $this->authorizeNote($note, 'update');
         abort_unless($attachment->note_id === $note->id, 404);
 
         if ($attachment->path) {
@@ -294,17 +317,28 @@ class NoteController extends Controller
         return back()->with('status', 'Lampiran dihapus.');
     }
 
-    protected function authorizeNote(Note $note): void
+    /** Otorisasi via NotePolicy: pemilik penuh, admin baca, super admin penuh. */
+    protected function authorizeNote(Note $note, string $ability = 'view'): void
     {
-        abort_unless($note->user_id === Auth::id(), 403);
+        $this->authorize($ability, $note);
     }
 
-    protected function validateNote(Request $request): array
+    /** Query catatan terhapus: semua untuk admin/super admin, milik sendiri untuk pengguna. */
+    protected function trashedQuery()
     {
+        return Auth::user()->canViewAllNotes()
+            ? Note::onlyTrashed()->with('user')
+            : Auth::user()->notes()->onlyTrashed();
+    }
+
+    protected function validateNote(Request $request, ?int $ownerId = null): array
+    {
+        $ownerId ??= Auth::id();
+
         return $request->validate([
             'title' => 'required|string|max:255',
             'content' => 'nullable|string',
-            'category_id' => ['nullable', Rule::exists('categories', 'id')->where('user_id', Auth::id())],
+            'category_id' => ['nullable', Rule::exists('categories', 'id')->where('user_id', $ownerId)],
             'color' => 'nullable|string|regex:/^#[0-9a-fA-F]{6}$/',
             'is_pinned' => 'sometimes|boolean',
             'is_archived' => 'sometimes|boolean',

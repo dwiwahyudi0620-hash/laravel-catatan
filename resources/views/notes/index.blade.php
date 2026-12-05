@@ -28,6 +28,14 @@
                 <input type="hidden" name="status" value="{{ $status }}">
                 <input type="search" name="search" value="{{ request('search') }}" placeholder="Cari judul atau isi catatan..."
                        class="flex-1 rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 shadow-sm focus:border-teal-500 focus:ring-teal-500">
+                @if ($owners->isNotEmpty())
+                    <select name="owner" class="rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 shadow-sm focus:border-teal-500 focus:ring-teal-500">
+                        <option value="">Semua pemilik</option>
+                        @foreach ($owners as $owner)
+                            <option value="{{ $owner->id }}" {{ (string) request('owner') === (string) $owner->id ? 'selected' : '' }}>{{ $owner->name }}</option>
+                        @endforeach
+                    </select>
+                @endif
                 <select name="category" class="rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 shadow-sm focus:border-teal-500 focus:ring-teal-500">
                     <option value="">Semua kategori</option>
                     @foreach ($categories as $category)
@@ -76,7 +84,7 @@
                                     <span class="text-[11px] px-2 py-0.5 rounded-full {{ $note->isReminderOverdue() ? 'bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300' }}">⏰ {{ $note->remind_at->format('d M Y H:i') }}</span>
                                 @endif
                             </div>
-                            <div class="text-xs text-gray-400 dark:text-gray-500 mt-3">{{ $note->updated_at->diffForHumans() }}</div>
+                            <div class="text-xs text-gray-400 dark:text-gray-500 mt-3">{{ $note->updated_at->diffForHumans() }}@if ($owners->isNotEmpty() && $note->user) · {{ $note->user->name }} @endif</div>
                         </article>
                     @endforeach
                 </div>

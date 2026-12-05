@@ -91,5 +91,59 @@
                 @endforelse
             </div>
         </div>
+
+        @if ($adminStats)
+            <!-- Statistik sistem (admin & super admin) -->
+            <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-6">
+                <div class="bg-white dark:bg-gray-800 overflow-hidden shadow-sm sm:rounded-lg p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-semibold text-gray-900 dark:text-gray-100">Statistik Sistem</h3>
+                        <a href="{{ route('users.index') }}" class="text-sm text-teal-600 dark:text-teal-400 hover:underline">Kelola pengguna →</a>
+                    </div>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                        <div class="rounded-lg bg-gray-50 dark:bg-gray-700 p-4">
+                            <div class="text-2xl font-bold text-gray-900 dark:text-gray-100">{{ $adminStats['totalUsers'] }}</div>
+                            <div class="text-xs text-gray-500 dark:text-gray-400">Pengguna terdaftar</div>
+                        </div>
+                        <div class="rounded-lg bg-gray-50 dark:bg-gray-700 p-4">
+                            <div class="text-2xl font-bold text-gray-900 dark:text-gray-100">{{ $adminStats['totalNotesAll'] }}</div>
+                            <div class="text-xs text-gray-500 dark:text-gray-400">Total catatan semua pengguna</div>
+                        </div>
+                        <div class="rounded-lg bg-gray-50 dark:bg-gray-700 p-4">
+                            <div class="text-2xl font-bold text-gray-900 dark:text-gray-100">{{ $adminStats['usersByRole']['super_admin'] ?? 0 }} / {{ $adminStats['usersByRole']['admin'] ?? 0 }} / {{ $adminStats['usersByRole']['user'] ?? 0 }}</div>
+                            <div class="text-xs text-gray-500 dark:text-gray-400">Super Admin / Admin / Pengguna</div>
+                        </div>
+                        <div class="rounded-lg bg-gray-50 dark:bg-gray-700 p-4">
+                            <div class="text-2xl font-bold text-gray-900 dark:text-gray-100">{{ $adminStats['inactiveUsers'] }}</div>
+                            <div class="text-xs text-gray-500 dark:text-gray-400">Akun nonaktif</div>
+                        </div>
+                    </div>
+                    <div class="grid md:grid-cols-2 gap-6">
+                        <div>
+                            <h4 class="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-2">Pengguna terbaru</h4>
+                            @forelse ($adminStats['latestUsers'] as $u)
+                                <div class="flex items-center justify-between py-1.5 border-b border-gray-100 dark:border-gray-700 last:border-0">
+                                    <span class="text-sm text-gray-700 dark:text-gray-200 truncate">{{ $u->name }} <span class="text-xs text-gray-500">({{ $u->email }})</span></span>
+                                    <span class="text-xs px-2 py-0.5 rounded-full {{ $u->is_active ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-200' : 'bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300' }}">{{ $u->is_active ? 'Aktif' : 'Nonaktif' }}</span>
+                                </div>
+                            @empty
+                                <p class="text-sm text-gray-500">Belum ada pengguna.</p>
+                            @endforelse
+                        </div>
+                        <div>
+                            <h4 class="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-2">Pemilik catatan terbanyak</h4>
+                            @forelse ($adminStats['topOwners'] as $u)
+                                <div class="flex items-center justify-between py-1.5 border-b border-gray-100 dark:border-gray-700 last:border-0">
+                                    <span class="text-sm text-gray-700 dark:text-gray-200 truncate">{{ $u->name }}</span>
+                                    <span class="text-xs text-gray-500 dark:text-gray-400">{{ $u->notes_count }} catatan</span>
+                                </div>
+                            @empty
+                                <p class="text-sm text-gray-500">Belum ada catatan.</p>
+                            @endforelse
+                        </div>
+                    </div>
+                </div>
+            </div>
+        @endif
     </div>
 </x-app-layout>

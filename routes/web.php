@@ -7,6 +7,7 @@ use App\Http\Controllers\NoteController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicNoteController;
 use App\Http\Controllers\ThemeController;
+use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -39,6 +40,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('/notes/{note}/attachments/{attachment}', [NoteController::class, 'deleteAttachment'])->name('notes.attachments.destroy');
 
     Route::resource('categories', CategoryController::class)->only(['index', 'store', 'update', 'destroy']);
+
+    // Manajemen akun: hanya super admin & admin. Akun baru dibuat admin,
+    // pendaftaran publik dimatikan (lihat routes/auth.php).
+    Route::middleware('role:super_admin,admin')->group(function () {
+        Route::resource('users', UserController::class)->except(['show']);
+        Route::post('/users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('users.toggle-active');
+        Route::post('/users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
+    });
 
     Route::get('/api-tokens', [ApiTokenController::class, 'index'])->name('api-tokens.index');
     Route::post('/api-tokens', [ApiTokenController::class, 'store'])->name('api-tokens.store');
