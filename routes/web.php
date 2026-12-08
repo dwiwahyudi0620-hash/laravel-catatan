@@ -8,12 +8,25 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicNoteController;
 use App\Http\Controllers\ThemeController;
 use App\Http\Controllers\UserController;
+use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
-    return auth()->check()
-        ? redirect()->route('dashboard')
-        : view('welcome');
+    if (auth()->check()) {
+        return redirect()->route('dashboard');
+    }
+
+    // Statistik publik hanya berupa angka agregat milik pemilik catatan
+    // (dwiw2@gmail.com): total catatan dan jumlah per kategori.
+    // Judul/isi/tautan catatan tidak pernah ditampilkan di halaman ini.
+    $owner = User::where('email', 'dwiw2@gmail.com')->first();
+
+    $totalNotes = $owner ? $owner->notes()->count() : 0;
+    $categories = $owner
+        ? $owner->categories()->withCount('notes')->orderByDesc('notes_count')->get()->where('notes_count', '>', 0)->values()
+        : collect();
+
+    return view('welcome', compact('totalNotes', 'categories'));
 });
 
 Route::get('/s/{token}', [PublicNoteController::class, 'show'])
